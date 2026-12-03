@@ -228,8 +228,6 @@ This project integrates Prometheus, Grafana, and Node Exporter to monitor infras
 
 ### Monitoring Architecture
 
-![Monitoring Architecture](images/monitoring-architecture.png)
-
 Monitoring workflow:
 
 1. Node Exporter collects EC2 system metrics.
@@ -827,6 +825,14 @@ Used to scan Docker images for:
 ### 4. Netflix Clone Application
 
 ![Netflix Clone Application](netflix.png)
+
+### 5. Grafana Dashboards
+
+![](linux-grafana.png)
+
+![](grafana-cluster.png)
+
+![](grafana-jenkins.png)
 
 ## 🎯 Key Learnings
 
