@@ -222,6 +222,517 @@ Configure GitHub credentials in Jenkins.
 
 Create a Jenkins Pipeline job and connect it to your GitHub repository.
 
+## 📊 Monitoring and Observability
+
+This project integrates Prometheus, Grafana, and Node Exporter to monitor infrastructure and visualize system-level metrics.
+
+### Monitoring Architecture
+
+![Monitoring Architecture](images/monitoring-architecture.png)
+
+Monitoring workflow:
+
+1. Node Exporter collects EC2 system metrics.
+2. Prometheus scrapes metrics from Node Exporter.
+3. Grafana connects to Prometheus as a data source.
+4. Grafana dashboards visualize CPU, memory, disk, and network utilization.
+
+### 1. Install Prometheus
+
+Update packages:
+
+```bash
+sudo apt update
+sudo apt install prometheus -y
+```
+
+Enable and start Prometheus:
+
+```bash
+sudo systemctl enable prometheus
+sudo systemctl start prometheus
+sudo systemctl status prometheus
+```
+
+Verify installation:
+
+```bash
+prometheus --version
+```
+
+Access Prometheus:
+
+```text
+http://YOUR_EC2_PUBLIC_IP:9090
+```
+
+### 2. Install Node Exporter
+
+Node Exporter collects Linux system metrics such as CPU, memory, disk, and network statistics.
+
+Download Node Exporter:
+
+```bash
+cd /tmp
+
+wget https://github.com/prometheus/node_exporter/releases/latest/download/node_exporter-linux-amd64.tar.gz
+
+tar -xvf node_exporter-linux-amd64.tar.gz
+```
+
+Move the binary:
+
+```bash
+sudo mv node_exporter-*/node_exporter /usr/local/bin/
+```
+
+Create a system user:
+
+```bash
+sudo useradd --no-create-home --shell /usr/sbin/nologin node_exporter
+```
+
+Create a systemd service:
+
+```bash
+sudo nano /etc/systemd/system/node_exporter.service
+```
+
+Add:
+
+```ini
+[Unit]
+Description=Prometheus Node Exporter
+After=network.target
+
+[Service]
+User=node_exporter
+Group=node_exporter
+Type=simple
+ExecStart=/usr/local/bin/node_exporter
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Start the service:
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable node_exporter
+sudo systemctl start node_exporter
+sudo systemctl status node_exporter
+```
+
+Verify metrics:
+
+```text
+http://YOUR_EC2_PUBLIC_IP:9100/metrics
+```
+
+### 3. Configure Prometheus to Monitor Node Exporter
+
+Edit the Prometheus configuration:
+
+```bash
+sudo nano /etc/prometheus/prometheus.yml
+```
+
+Add the following scrape configuration under `scrape_configs`:
+
+```yaml
+scrape_configs:
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:9090']
+
+  - job_name: 'node-exporter'
+    static_configs:
+      - targets: ['localhost:9100']
+```
+
+For monitoring another EC2 instance, replace `localhost` with its private IP address:
+
+```yaml
+  - job_name: 'node-exporter'
+    static_configs:
+      - targets: ['172.31.x.x:9100']
+```
+
+Restart Prometheus:
+
+```bash
+sudo systemctl restart prometheus
+```
+
+Check the targets:
+
+```text
+http://YOUR_EC2_PUBLIC_IP:9090/targets
+```
+
+The Node Exporter target should show as UP.
+
+**Important:** When monitoring remote EC2 instances, allow TCP port 9100 from the Prometheus server's private IP or security group. Use private IP addresses for communication within the same VPC.
+
+### 4. Install Grafana
+
+Install the required packages:
+
+```bash
+sudo apt-get install -y apt-transport-https software-properties-common wget
+```
+
+Add the Grafana GPG key:
+
+```bash
+sudo mkdir -p /etc/apt/keyrings/
+
+wget -q -O - https://apt.grafana.com/gpg.key | \
+  gpg --dearmor | \
+  sudo tee /etc/apt/keyrings/grafana.gpg > /dev/null
+```
+
+Add the Grafana repository:
+
+```bash
+echo "deb [signed-by=/etc/apt/keyrings/grafana.gpg] https://apt.grafana.com stable main" | \
+  sudo tee /etc/apt/sources.list.d/grafana.list
+```
+
+Install Grafana:
+
+```bash
+sudo apt-get update
+sudo apt-get install grafana -y
+```
+
+Start Grafana:
+
+```bash
+sudo systemctl enable grafana-server
+sudo systemctl start grafana-server
+sudo systemctl status grafana-server
+```
+
+Access Grafana:
+
+```text
+http://YOUR_EC2_PUBLIC_IP:3000
+```
+
+Default login:
+
+```text
+Username: admin
+Password: admin
+```
+
+Change the default password when prompted.
+
+### 5. Configure Prometheus as Grafana Data Source
+
+1. Log in to Grafana.
+2. Navigate to Connections → Data Sources.
+3. Click Add data source.
+4. Select Prometheus.
+5. Enter the Prometheus URL:
+
+```text
+http://localhost:9090
+```
+
+6. Click Save & Test.
+
+If Grafana and Prometheus are installed on different machines, use the Prometheus server's private IP address instead.
+
+### 6. Import Node Exporter Dashboard
+
+1. Open Grafana.
+2. Navigate to Dashboards.
+3. Click New → Import.
+4. Enter dashboard ID:
+
+```text
+1860
+```
+
+5. Select your Prometheus data source.
+6. Click Import.
+
+You can now monitor:
+
+- CPU utilization
+- Memory utilization
+- Disk usage
+- Network traffic
+- System uptime
+- Filesystem metrics
+
+---
+
+## ☸️ Kubernetes Installation and Configuration
+
+Kubernetes is used to orchestrate containerized applications, manage application deployments, and provide scalable container management.
+
+### 1. Install kubectl
+
+Download the latest stable kubectl release:
+
+```bash
+sudo apt-get update
+sudo apt-get install -y curl
+
+curl -LO "https://dl.k8s.io/release/$(curl -L -s https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"
+
+sudo install -o root -g root -m 0755 kubectl /usr/local/bin/kubectl
+```
+
+Verify:
+
+```bash
+kubectl version --client
+```
+
+### 2. Install Minikube (Local Kubernetes Cluster)
+
+Install Docker:
+
+```bash
+sudo apt install docker.io -y
+
+sudo systemctl enable docker
+sudo systemctl start docker
+```
+
+Install Minikube:
+
+```bash
+curl -LO https://storage.googleapis.com/minikube/releases/latest/minikube-linux-amd64
+
+sudo install minikube-linux-amd64 /usr/local/bin/minikube
+```
+
+Start the Kubernetes cluster:
+
+```bash
+minikube start --driver=docker
+```
+
+Verify:
+
+```bash
+kubectl get nodes
+kubectl get pods -A
+```
+
+### 3. Install Helm
+
+Helm is a Kubernetes package manager used to deploy and manage applications.
+
+Install Helm:
+
+```bash
+curl https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+```
+
+Verify:
+
+```bash
+helm version
+```
+
+### 4. Create a Kubernetes Deployment
+
+Create a deployment YAML file:
+
+```bash
+nano netflix-deployment.yaml
+```
+
+Add:
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: netflix-app
+  labels:
+    app: netflix-app
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: netflix-app
+  template:
+    metadata:
+      labels:
+        app: netflix-app
+    spec:
+      containers:
+      - name: netflix-app
+        image: saisomasekhar27/netflix:latest
+        ports:
+        - containerPort: 80
+```
+
+Apply the deployment:
+
+```bash
+kubectl apply -f netflix-deployment.yaml
+```
+
+Verify:
+
+```bash
+kubectl get deployments
+kubectl get pods
+```
+
+### 5. Create Kubernetes Service
+
+Create a service YAML file:
+
+```bash
+nano netflix-service.yaml
+```
+
+Add:
+
+```yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: netflix-app
+  labels:
+    app: netflix-app
+spec:
+  type: NodePort
+  ports:
+  - port: 80
+    targetPort: 80
+    nodePort: 30007
+  selector:
+    app: netflix-app
+```
+
+Apply:
+
+```bash
+kubectl apply -f netflix-service.yaml
+```
+
+Verify:
+
+```bash
+kubectl get services
+```
+
+For Minikube, access the application:
+
+```bash
+minikube service netflix-service
+```
+
+### 6. Kubernetes Useful Commands
+
+```bash
+# Get cluster nodes
+kubectl get nodes
+
+# Get all pods
+kubectl get pods -A
+
+# Get deployments
+kubectl get deployments
+
+# Get services
+kubectl get services
+
+# Describe pod
+kubectl describe pod POD_NAME
+
+# View pod logs
+kubectl logs POD_NAME
+
+# Scale deployment
+kubectl scale deployment netflix-clone --replicas=3
+
+# Delete deployment
+kubectl delete -f netflix-deployment.yaml
+
+# Delete service
+kubectl delete -f netflix-service.yaml
+```
+
+### 7. Deploy Kubernetes Monitoring (Optional)
+
+For Kubernetes cluster monitoring, you can deploy the Prometheus and Grafana stack using Helm.
+
+Add the Prometheus Community repository:
+
+```bash
+helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+
+helm repo update
+```
+
+Create a monitoring namespace:
+
+```bash
+kubectl create namespace monitoring
+```
+
+Install the monitoring stack:
+
+```bash
+helm install monitoring prometheus-community/kube-prometheus-stack \
+  --namespace monitoring
+```
+
+Verify:
+
+```bash
+kubectl get pods -n monitoring
+kubectl get services -n monitoring
+```
+
+Access Grafana using port forwarding:
+
+```bash
+kubectl port-forward svc/monitoring-grafana 3000:80 -n monitoring
+```
+
+Open:
+
+```text
+http://localhost:3000
+```
+
+Retrieve the Grafana admin password (default chart secret):
+
+```bash
+kubectl get secret monitoring-grafana \
+  -n monitoring \
+  -o jsonpath="{.data.admin-password}" | base64 --decode
+
+echo
+```
+
+The chart also deploys Prometheus, Alertmanager, and node-exporter components. Avoid installing duplicate Node Exporter instances on the same nodes if this monitoring stack already manages them.
+
+---
+
+## 📈 Monitoring and Kubernetes Benefits
+
+- Real-time infrastructure monitoring using Prometheus.
+- Linux server metrics collection using Node Exporter.
+- Dashboard visualization using Grafana.
+- Container orchestration using Kubernetes.
+- Application deployment and scaling.
+- Monitoring Kubernetes nodes and workloads.
+- Improved infrastructure visibility and troubleshooting.
+
 ## 🔄 Jenkins CI/CD Pipeline
 
 The pipeline automates the following stages:
@@ -301,33 +812,21 @@ Used to scan Docker images for:
 
 ## 📸 Project Screenshots
 
-### 1. Jenkins Dashboard
+### 1. Jenkins Pipeline Execution
 
-![Jenkins Dashboard](images/jenkins-dashboard.png)
+![Jenkins Dashboard](<jenkins success.png>)
 
-### 2. Jenkins Pipeline Execution
+### 2. SonarQube Code Analysis
 
-![Jenkins Pipeline](images/jenkins-pipeline.png)
+![SonarQube Analysis](sonarqube.png)
 
-### 3. SonarQube Code Analysis
+### 3. Docker Images and Containers
 
-![SonarQube Analysis](images/sonarqube-analysis.png)
+![Docker Containers](<Screenshot 2026-12-03 122719.png>)
 
-### 4. OWASP Dependency Check
+### 4. Netflix Clone Application
 
-![OWASP Scan](images/owasp-scan.png)
-
-### 5. Trivy Security Scan
-
-![Trivy Scan](images/trivy-scan.png)
-
-### 6. Docker Images and Containers
-
-![Docker Containers](images/docker-containers.png)
-
-### 7. Netflix Clone Application
-
-![Netflix Clone Application](images/netflix-application.png)
+![Netflix Clone Application](netflix.png)
 
 ## 🎯 Key Learnings
 
@@ -347,106 +846,8 @@ Used to scan Docker images for:
 
 Aspiring AWS DevOps Engineer
 
-Skills: AWS | Jenkins | Git | GitHub | Docker | SonarQube | Trivy | OWASP | Linux | CI/CD
+Skills: AWS | Jenkins | Git | GitHub | Docker | SonarQube | Trivy | OWASP | Linux | CI/CD | Kubernetes 
 
 ---
 
 ⭐ If you find this project useful, feel free to star this repository!
-
-
-
-<!-- <div align="center">
-  <a href="http://netflix-clone-with-tmdb-using-react-mui.vercel.app/">
-    <img src="./public/assets/netflix-logo.png" alt="Logo" width="100" height="32">
-  </a>
-
-  <h3 align="center">Netflix Clone</h3>
-
-  <p align="center">
-    <a href="https://netflix-clone-react-typescript.vercel.app/">View Demo</a>
-    ·
-    <a href="https://github.com/crazy-man22/netflix-clone-react-typescript/issues">Report Bug</a>
-    ·
-    <a href="https://github.com/crazy-man22/netflix-clone-react-typescript/issues">Request Feature</a>
-  </p>
-</div>
-
-<details>
-  <summary>Table of Contents</summary>
-  <ol>
-    <li>
-      <a href="#prerequests">Prerequests</a>
-    </li>
-    <li>
-      <a href="#which-features-this-project-deals-with">Which features this project deals with</a>
-    </li>
-    <li><a href="#third-party-libraries-used-except-for-react-and-rtk">Third Party libraries used except for React and RTK</a></li>
-    <li>
-      <a href="#contact">Contact</a>
-    </li>
-  </ol>
-</details>
-
-<br />
-
-<div align="center">
-  <img src="./public/assets/home-page.png" alt="Logo" width="100%" height="100%">
-  <p align="center">Home Page</p>
-  <img src="./public/assets/mini-portal.png" alt="Logo" width="100%" height="100%">
-  <p align="center">Mini Portal</p>
-  <img src="./public/assets/detail-modal.png" alt="Logo" width="100%" height="100%">
-  <p align="center">Detail Modal</p>
-  <img src="./public/assets/grid-genre.png" alt="Logo" width="100%" height="100%">
-  <p align="center">Grid Genre Page</p>
-  <img src="./public/assets/watch.png" alt="Logo" width="100%" height="100%">
-  <p align="center">Watch Page with customer contol bar</p>
-</div>
-
-## Prerequests
-
-- Create an account if you don't have on [TMDB](https://www.themoviedb.org/).
-  Because I use its free API to consume movie/tv data.
-- And then follow the [documentation](https://developers.themoviedb.org/3/getting-started/introduction) to create API Key
-- Finally, if you use v3 of TMDB API, create a file named `.env`, and copy and paste the content of `.env.example`.
-  And then paste the API Key you just created.
-
-## Which features this project deal with
-
-- How to create and use [Custom Hooks](https://reactjs.org/docs/hooks-custom.html)
-- How to use [Context](https://reactjs.org/docs/context.html) and its provider
-- How to use lazy and Suspense for [Code-Splitting](https://reactjs.org/docs/code-splitting.html)
-- How to use a new [lazy](https://reactrouter.com/en/main/route/lazy) feature of react-router to reduce bundle size.
-- How to use data [loader](https://reactrouter.com/en/main/route/loader) of react-router, and how to use redux dispatch in the loader to fetch data before rendering component.
-- How to use [Portal](https://reactjs.org/docs/portals.html)
-- How to use [Fowarding Refs](https://reactjs.org/docs/forwarding-refs.html) to make components reusuable
-- How to create and use [HOC](https://reactjs.org/docs/higher-order-components.html)
-- How to customize default theme of [MUI](https://mui.com/)
-- How to use [RTK](https://redux-toolkit.js.org/introduction/getting-started)
-- How to use [RTK Query](https://redux-toolkit.js.org/rtk-query/overview)
-- How to customize default classname of [MUI](https://mui.com/material-ui/experimental-api/classname-generator)
-- Infinite Scrolling(using [Intersection Observer API](https://developer.mozilla.org/en-US/docs/Web/API/Intersection_Observer_API))
-- How to make awesome carousel using [slick-carousel](https://react-slick.neostack.com)
-
-## Third Party libraries used except for React and RTK
-
-- [react-router-dom@v6.9](https://reactrouter.com/en/main)
-- [MUI(Material UI)](https://mui.com/)
-- [framer-motion](https://www.framer.com/docs/)
-- [video.js](https://videojs.com)
-- [react-slick](https://react-slick.neostack.com/)
-
-## Install with Docker
-
-```sh
-docker build --build-arg TMDB_V3_API_KEY=your_api_key_here -t netflix-clone .
-
-docker run --name netflix-clone-website --rm -d -p 80:80 netflix-clone
-```
-
-## Todo
-
-- Make the animation of video card portal more similar to Netflix.
-- Improve performance. I am using `context` and `provider` but all components subscribed to the context's value are re-rendered. These re-renders happen even if the part of the value is not used in render of the component. there are [several ways](https://blog.axlight.com/posts/4-options-to-prevent-extra-rerenders-with-react-context/) to prevent the re-renders from these behaviours. In addition to them, there may be several performance issues.
-- Replace bundler([Vite](https://vitejs.dev/guide)) with [Turbopack](https://turbo.build/pack/docs/why-turbopack). Turbopack is introduced in Next.js conf recently. It's very fast but it's nor ready to use right now. it just support Next.js, and they plan to support all others as soon as possible. so if it's ready to use, replace [Vite](https://vitejs.dev/guide) with [Turbopack](https://turbo.build/pack/docs/why-turbopack).
-- Add accessibilities for better UX.
-- Add Tests. -->
