@@ -9,7 +9,7 @@ The application is integrated with Jenkins to automate the build, code quality a
 The main objective is to implement automation, security, and continuous delivery practices using industry-standard DevOps tools.
 
 ## 🏗️ Project Architecture
-![Netflix Clone DevSecOps Architecture](upsampled_img_14927741036840648404.png)
+
 ![Netflix Clone DevSecOps Architecture](images/architecture.png)
 
 ## 🛠️ Technologies Used
